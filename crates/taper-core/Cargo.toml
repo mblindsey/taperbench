@@ -25,7 +25,7 @@ lofty = "0.26.0"
 mp3lame-encoder = "0.3.0"
 # Held at 0.2.0: 0.2.1 checks for AVX2 with __builtin_cpu_supports, whose
 # `__cpu_model` doesn't link in the static musl build of `taper`.
-mp3lame-sys = "=0.2.0"
+mp3lame-sys = "=0.2.1"
 vorbis_rs = "0.5.6"
 opus = "0.4.0"
 ogg = "0.9.2"
