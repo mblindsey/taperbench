@@ -20,7 +20,10 @@ the full matrix on any branch:
 gh workflow run ci.yml --ref <branch>
 ```
 
-A run started this way never publishes a release.
+A run started this way never publishes a release. Dependabot's Rust
+updates get one by themselves: `.github/workflows/license-list.yml` commits
+the regenerated `THIRD_PARTY_LICENSES.html` to the pull request, then starts
+CI on that commit and stops the run it replaces.
 
 GitHub's macOS (Apple silicon) runners are often busy, and a job that
 waits about 15 minutes without one is cancelled ("The job was not

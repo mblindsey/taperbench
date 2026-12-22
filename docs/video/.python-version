@@ -1,0 +1,5 @@
+# The Python requirements.txt is made for, and the one Dependabot uses to
+# update it. Without this Dependabot takes the newest Python, which
+# onnxruntime (kokoro-onnx needs it) may not support yet, and every update
+# of these packages fails.
+3.12

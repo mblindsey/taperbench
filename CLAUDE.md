@@ -93,6 +93,8 @@ messages, PR titles or PR descriptions.
   secrets into cached paths.
 - Pin every action to a full-length commit SHA with a version comment;
   Dependabot updates them.
+- license-list.yml regenerates THIRD_PARTY_LICENSES.html on Dependabot's
+  crate PRs and then starts CI. Its cargo-about version must match ci.yml's.
 
 ## Releases
 To release, bump `[workspace.package] version` in `Cargo.toml`, rename

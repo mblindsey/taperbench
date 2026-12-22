@@ -118,7 +118,9 @@ a package replaced or newly released on PyPI never runs there. To move to
 newer packages, edit the versions in `requirements.in` and make
 `requirements.txt` again with the `uv pip compile` line at its top; the
 next release then makes every video again (`requirements.txt` is among
-their inputs). Dependabot proposes newer versions once a month.
+their inputs). Dependabot proposes newer versions once a month, using the
+Python version in `.python-version`: keep it one that every package here
+supports, and the same as `--python-version` in `requirements.in`.
 
 ## Tests
 

@@ -112,6 +112,7 @@ this with SPEC.md and CLAUDE.md. Details of each release are in CHANGELOG.md.
 - Nothing. The Dependabot updates open at 0.1.29 are merged; mp3lame-sys
   0.2.1 is ignored in `.github/dependabot.yml` (it doesn't link in the
   musl or Intel Mac builds), so Dependabot offers the next version only.
+  license-list.yml adds the regenerated license list to its Rust updates.
 
 ## Follow-ups from 0.1.11
 - Hand-test on real hardware: macOS burn capacity units (BR-37, kept

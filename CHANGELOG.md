@@ -5,6 +5,9 @@
 - Updated the libraries that write Shorten and Monkey's Audio files and
   read and write True Audio (`oxideav-shorten` 0.0.5, `oxideav-ape` 0.0.6,
   `oxideav-tta` 0.0.5). The files they write are the same, byte for byte.
+- For contributors: Dependabot's Rust updates get their regenerated
+  license list by themselves (`.github/workflows/license-list.yml`), and
+  its monthly check of the demo videos' Python packages works again.
 
 ## 0.1.29
 

@@ -641,7 +641,8 @@ Dependabot (`.github/dependabot.yml`) opens weekly PRs that update the
 GitHub Actions the workflows use and the Rust crates in `Cargo.lock`, and
 monthly ones for the hash-pinned Python packages CI installs (the demo
 videos' and the disc image test's). CI runs on each one, license check
-included. Every action is pinned to a full
+included, and `.github/workflows/license-list.yml` adds the regenerated
+`THIRD_PARTY_LICENSES.html` to the Rust ones. Every action is pinned to a full
 commit SHA, with its version in a comment beside it.
 `.github/workflows/advisories.yml` checks `Cargo.lock` against the RustSec
 advisory database (`cargo deny check advisories`) on every change to the
