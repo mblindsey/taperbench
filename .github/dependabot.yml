@@ -42,7 +42,8 @@ updates:
   # (ci/requirements-disc-test.txt). Dependabot updates the versions and
   # their hashes; if it can't update requirements.txt in step with
   # requirements.in, make it again with the uv line at the top of
-  # requirements.in (docs/video/README.md).
+  # requirements.in (docs/video/README.md). docs/video/.python-version is
+  # the Python it uses there; the newest one may lack onnxruntime.
   - package-ecosystem: pip
     directories: [/docs/video, /ci]
     schedule:

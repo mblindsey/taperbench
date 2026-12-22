@@ -1,0 +1,117 @@
+name: Update license list
+
+# Rebuilds THIRD_PARTY_LICENSES.html on Dependabot's Rust updates. The list
+# is made from Cargo.lock (ci/about.toml), Dependabot can't run cargo-about,
+# and CI's "License list is current" job fails until the list matches, so
+# without this every crate update would need a person.
+#
+# It runs when Dependabot opens or updates a pull request that changes
+# Cargo.lock, and by hand on any branch but main:
+#   gh workflow run license-list.yml --ref <branch>
+#
+# Two jobs, so that nothing from the updated crates is near a token that can
+# write: `generate` has a read-only token and makes the list; `commit` runs
+# only git and gh, and commits that one file if it changed. A push made with
+# GITHUB_TOKEN starts no workflow, so `commit` also starts CI on the branch
+# (ci.yml's workflow_dispatch, a full run); its checks are on the new commit,
+# where the main ruleset looks for them. It isn't a required check.
+on:
+  pull_request:
+    paths: [Cargo.lock]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push replaces a run for the older one.
+concurrency:
+  group: license-list-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  BRANCH: ${{ github.head_ref || github.ref_name }}
+  # The commit the list is made for: the pull request's own, not its merge
+  # with main.
+  SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  generate:
+    name: Generate
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' &&
+       github.ref_name != github.event.repository.default_branch) ||
+      (github.event.pull_request.user.login == 'dependabot[bot]' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.list.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      # The same version as ci.yml's license-list job, which checks the result.
+      - name: Install cargo-about
+        run: cargo install cargo-about --locked --version 0.9.3 --features cli
+      - name: Generate the list
+        id: list
+        run: |
+          cargo about generate -c ci/about.toml ci/about.hbs -o THIRD_PARTY_LICENSES.html
+          if git diff --quiet -- THIRD_PARTY_LICENSES.html; then
+            echo "Already up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --stat -- THIRD_PARTY_LICENSES.html
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.list.outputs.changed == 'true'
+        with:
+          name: license-list
+          path: THIRD_PARTY_LICENSES.html
+          if-no-files-found: error
+          retention-days: 1
+
+  commit:
+    name: Commit and start CI
+    needs: generate
+    if: needs.generate.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # to push the commit to the branch
+      actions: write # to start CI, and stop the run it replaces
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: license-list
+          path: ${{ runner.temp }}/license-list
+      # "[dependabot skip]" lets Dependabot still rebase or replace its
+      # branch: it otherwise leaves alone a branch others have committed to.
+      # A plain push fails if the branch moved on meanwhile; the newer
+      # commit has a run of its own.
+      - name: Commit and push
+        run: |
+          cp "$RUNNER_TEMP/license-list/THIRD_PARTY_LICENSES.html" THIRD_PARTY_LICENSES.html
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add THIRD_PARTY_LICENSES.html
+          git commit -m "Regenerate the Rust license list [dependabot skip]"
+          git push origin "HEAD:refs/heads/$BRANCH"
+      # The CI run for the commit before this one can only fail its license
+      # list check, so it is stopped to free its runners.
+      - name: Start CI on the new commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow run ci.yml --ref "$BRANCH"
+          for status in queued in_progress; do
+            gh run list --workflow ci.yml --commit "$SHA" --status "$status" --json databaseId --jq '.[].databaseId'
+          done | while read -r id; do
+            gh run cancel "$id" || echo "::warning::Couldn't stop run $id"
+          done
