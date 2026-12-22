@@ -27,6 +27,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Doesn't link in the static musl or Intel Mac builds of `taper` (see
+      # crates/taper-core/Cargo.toml). Later versions are still offered.
+      - dependency-name: mp3lame-sys
+        versions: ["0.2.1"]
     groups:
       # Minor and patch updates in one PR; a new major version gets its own.
       cargo-minor:

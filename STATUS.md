@@ -109,8 +109,9 @@ this with SPEC.md and CLAUDE.md. Details of each release are in CHANGELOG.md.
   `crates/alac-decoder`.
 
 ## In flight
-- Dependabot PRs #194-#197 (oxideav-shorten/ape/tta, actions) are open;
-  check Shorten byte parity before merging #194.
+- Nothing. The Dependabot updates open at 0.1.29 are merged; mp3lame-sys
+  0.2.1 is ignored in `.github/dependabot.yml` (it doesn't link in the
+  musl or Intel Mac builds), so Dependabot offers the next version only.
 
 ## Follow-ups from 0.1.11
 - Hand-test on real hardware: macOS burn capacity units (BR-37, kept
