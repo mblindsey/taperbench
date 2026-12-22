@@ -3421,21 +3421,21 @@ dependencies = [
 
 [[package]]
 name = "oxideav-ape"
-version = "0.0.5"
+version = "0.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aef80c61f11680a0381b05fea01df41088f31b7c6d490408e729e5092ce91c91"
+checksum = "31838b15e94d1ff02366b4a907eb3d1d39ceb8a811ca965e6d1e06f5bd182969"
 
 [[package]]
 name = "oxideav-shorten"
-version = "0.0.4"
+version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf69b28bd4e6e5a1595c01caab3022cce43eee0f7d59e2b642a499cb6ba6d6ee"
+checksum = "7777ff3dab165196111f085f6f2677a9ed57e6b14aae12676fb418061d70d564"
 
 [[package]]
 name = "oxideav-tta"
-version = "0.0.4"
+version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8319d48ca2eb5529ed2187b04ebfe09fabbd1850dbc9547c634225398cf43b5"
+checksum = "53f1ad1471184da0d286d749d99d3b96fdbe8db54aba5193ff9faab3f8c2bb9a"
 
 [[package]]
 name = "parking"

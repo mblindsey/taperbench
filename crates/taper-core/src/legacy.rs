@@ -767,15 +767,14 @@ struct ShnEncoder {
 impl ShnEncoder {
     fn new(f: PcmFormat) -> Self {
         let unsigned8 = f.bytes_per_sample() == 1;
-        let header = oxideav_shorten::ShortenStreamHeader {
-            version: 2,
-            filetype: if unsigned8 { 2 } else { 5 },
-            channels: f.channels as u32,
-            blocksize: 256,
-            maxlpcorder: 0,
-            meanblocks: 4,
-            skipbytes: 0,
-        };
+        let header = oxideav_shorten::ShortenStreamHeader::default()
+            .with_version(2)
+            .with_filetype(if unsigned8 { 2 } else { 5 })
+            .with_channels(f.channels as u32)
+            .with_blocksize(256)
+            .with_maxlpcorder(0)
+            .with_meanblocks(4)
+            .with_skipbytes(0);
         let ch = f.channels as usize;
         let carry_len = header.sample_history_carry_len() as usize;
         ShnEncoder {

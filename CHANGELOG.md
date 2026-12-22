@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Updated the libraries that write Shorten and Monkey's Audio files and
+  read and write True Audio (`oxideav-shorten` 0.0.5, `oxideav-ape` 0.0.6,
+  `oxideav-tta` 0.0.5). The files they write are the same, byte for byte.
+
 ## 0.1.29
 
 Fixes from an independent code review of 0.1.28 (finding IDs in brackets).
