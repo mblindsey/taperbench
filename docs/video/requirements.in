@@ -6,9 +6,9 @@
 #     --generate-hashes --no-header --no-annotate -o docs/video/requirements.txt
 #
 # and put the header back on requirements.txt.
-kokoro-onnx==0.4.7
+kokoro-onnx==0.6.1
 soundfile==0.14.0
 numpy==2.5.5
 pillow==13.0.0
 markdown==3.11.4
-playwright==1.66.0
+playwright==1.66.1
