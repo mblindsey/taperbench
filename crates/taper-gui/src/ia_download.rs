@@ -15,6 +15,9 @@ pub struct DownloadState {
     pub item: String,
     /// Also the MP3s and other copies archive.org made.
     pub all: bool,
+    /// Replace files already in the folder that differ, instead of leaving
+    /// them alone.
+    pub replace: bool,
 }
 
 impl App {
@@ -47,12 +50,14 @@ impl App {
             let _ = self.store.save();
         }
         ui.checkbox(&mut self.iadl.all, "Also the MP3s and other copies archive.org made").help("tools.iadownload_all");
+        ui.checkbox(&mut self.iadl.replace, "Replace files already there that differ").help("tools.iadownload_replace");
         let busy = self.busy();
         if ui.add_enabled(!busy && id.is_some(), egui::Button::new("Download")).help("tools.iadownload").clicked() {
             let Some(id) = id else { return };
             let dest =
                 self.store.import_dest.clone().or_else(taper_core::util::music_dir).unwrap_or_else(|| ".".into());
             let all = self.iadl.all;
+            let replace = self.iadl.replace;
             self.start(ctx, "Download from archive.org", move |r| {
                 r.line(format!("Reading {id}'s file list on archive.org…"));
                 let files = match iadownload::item_contents(&id) {
@@ -76,6 +81,7 @@ impl App {
                     &id,
                     &files,
                     &dest,
+                    replace,
                     |f, o| match o {
                         Outcome::Downloaded => r.line(format!("OK      {}", f.name)),
                         Outcome::AlreadyHere => {

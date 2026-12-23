@@ -1,7 +1,8 @@
 //! Regression tests for the independent code review of 0.1.28: each test
 //! names the review's finding (TB-nn) it covers. They run the real `taper`
 //! on generated recordings, and check what happens to the user's files,
-//! not just the exit code.
+//! not just the exit code. Findings of later reviews follow under their own
+//! numbers (DB-nn: the December 2026 security assessment).
 
 mod support;
 
@@ -291,4 +292,98 @@ fn join_never_replaces_an_input() {
     std::fs::write(d.join("old.wav"), b"old").unwrap();
     ok(&["join", "a.wav", "b.wav", "-o", "old.wav", "--force"], d);
     assert_eq!(wav_pcm(&d.join("old.wav")), [a, b].concat());
+}
+
+/// Every file under `dir` but taper's own settings, with its contents.
+#[cfg(unix)]
+fn snapshot(dir: &Path) -> std::collections::BTreeMap<std::path::PathBuf, String> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_file())
+        .map(|p| (p.clone(), md5_file(&p)))
+        .collect()
+}
+
+/// The formats the full-disk tests cover.
+#[cfg(unix)]
+const FORMATS: [&str; 14] =
+    ["wav", "aiff", "w64", "caf", "au", "flac", "wv", "ape", "shn", "tta", "alac", "mp3", "ogg", "opus"];
+
+/// DB-01: a conversion that runs out of disk space fails, and leaves
+/// neither a partial file nor a changed source, in every format.
+#[cfg(unix)]
+#[test]
+fn a_full_disk_leaves_no_partial_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    six_seconds(&d.join("t.wav"), 40);
+    for f in FORMATS {
+        ok(&["convert", "t.wav", "-f", f, "-d", &format!("good-{f}")], d);
+        let whole = snapshot(&d.join(format!("good-{f}")));
+        let size = std::fs::metadata(whole.keys().next().unwrap()).unwrap().len();
+        let before = snapshot(d);
+        let out_dir = format!("full-{f}");
+        std::fs::create_dir(d.join(&out_dir)).unwrap();
+        let (good, out) = taper_on_full_disk(&["convert", "t.wav", "-f", f, "-d", &out_dir], d, size / 2);
+        assert!(!good, "{f}: {out}");
+        assert!(snapshot(&d.join(&out_dir)).is_empty(), "{f}: something was left behind: {out}");
+        assert_eq!(snapshot(d), before, "{f}: {out}");
+    }
+}
+
+/// DB-01: tags and ReplayGain go into the user's own file. When the disk
+/// fills up while they are written, that file stays exactly as it was.
+#[cfg(unix)]
+#[test]
+fn a_full_disk_never_damages_the_file_being_tagged() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    six_seconds(&d.join("t.wav"), 41);
+    for f in ["wav", "aiff", "flac", "wv", "ape", "alac", "mp3", "ogg", "opus"] {
+        ok(&["convert", "t.wav", "-f", f, "-d", f], d);
+        let dir = d.join(f);
+        let before = snapshot(&dir);
+        let file = before.keys().next().unwrap().clone();
+        let size = std::fs::metadata(&file).unwrap().len();
+        let name = file.to_str().unwrap();
+        let audio = |file: &Path, to: &str| {
+            let to = d.join(format!("{f}-{to}"));
+            ok(&["convert", file.to_str().unwrap(), "-f", "wav", "-d", to.to_str().unwrap()], d);
+            // (Named as a copy decoded from a lossy file for MP3 and such.)
+            wav_pcm(&files_with_ext(&to, "wav")[0])
+        };
+        let sound = audio(&file, "before");
+        for args in [&["tags", "set", name, "--title", "Night Ferry"][..], &["replaygain", name]] {
+            let (good, out) = taper_on_full_disk(args, d, size / 2);
+            assert!(!good, "{f} {}: {out}", args[0]);
+            assert_eq!(snapshot(&dir), before, "{f} {}: {out}", args[0]);
+        }
+        // With room, the same command works and the audio is the same.
+        ok(&["tags", "set", name, "--title", "Night Ferry"], d);
+        // (`taper test` doesn't take MP3, which has no checksum to test.)
+        assert_eq!(audio(&file, "after"), sound, "{f}: the audio changed");
+        assert_eq!(snapshot(&dir).len(), 1, "{f}");
+        assert_ne!(snapshot(&dir), before, "{f}: no tag was written");
+    }
+}
+
+/// Tagging writes a new copy of the file, which keeps the old one's
+/// permissions; a link to it stays a link.
+#[cfg(unix)]
+#[test]
+fn tagging_keeps_links_and_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    six_seconds(&d.join("t.wav"), 42);
+    ok(&["convert", "t.wav", "-f", "flac", "-d", "real"], d);
+    let real = d.join("real").join("t.flac");
+    std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o640)).unwrap();
+    let before = md5_file(&real);
+    std::os::unix::fs::symlink("real/t.flac", d.join("link.flac")).unwrap();
+    ok(&["tags", "set", "link.flac", "--title", "Night Ferry"], d);
+    assert!(std::fs::symlink_metadata(d.join("link.flac")).unwrap().is_symlink());
+    assert_ne!(md5_file(&real), before);
+    assert_eq!(std::fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o640);
 }

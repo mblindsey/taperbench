@@ -121,7 +121,10 @@ out exactly as it went in wherever that is the promise:
   and a damaged line in one fails the check; `taper render` asks for
   `--force` on every run, never replaces another show's project, never
   resizes the original photo, uses a copied show folder's own recording,
-  and its `--dry-run` refuses what the render would.
+  and its `--dry-run` refuses what the render would. On Linux and macOS
+  it also fills the disk (a file size limit) partway through a conversion
+  to every format, which must leave no partial file, and through tagging
+  and ReplayGain, which must leave the tagged file exactly as it was.
 
 The generated recordings use integer arithmetic only, so they are the same
 bytes on every platform.

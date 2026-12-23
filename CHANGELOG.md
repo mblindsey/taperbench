@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+Fixes from a security assessment of 0.1.29 (its area numbers in brackets).
+
+- Writing tags or ReplayGain to a file no longer risks the file itself.
+  They were written straight into it, so a full disk (or a drive pulled
+  out) partway left a FLAC, WavPack, APE or Apple Lossless file that no
+  longer played. Now they go into a copy that takes the file's place only
+  once it is complete. That needs free space for one more copy of the file
+  while it is written. [DB-01]
+- Download from archive.org leaves a file already in the show folder alone
+  when it differs from archive.org's, such as tracks you tagged or an info
+  file with your notes, and lists it as failed. Tick **Replace files
+  already there that differ** (`--force`) to fetch archive.org's copy.
+  Before, running a download again replaced them. [DB-01]
+- A file archive.org lists no size for is given up on at 1 GB, and
+  downloads never move from https to an unencrypted address. [DB-03, DB-07]
+- On Windows, TaperBench loads the system DLLs it is linked to only from
+  the Windows system folder, never from the folder the program is in.
+  [DB-10]
+- The privacy page now lists downloading a show among the things that go
+  online. [DB-07]
+- New tests fill the disk partway through every output format and every
+  kind of tag writing. [DB-11]
 - Updated the libraries that write Shorten and Monkey's Audio files and
   read and write True Audio (`oxideav-shorten` 0.0.5, `oxideav-ape` 0.0.6,
   `oxideav-tta` 0.0.5). The files they write are the same, byte for byte.

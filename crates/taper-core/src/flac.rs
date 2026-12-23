@@ -15,6 +15,9 @@
 //! that use Rust's own file handles, so file names in any encoding and long
 //! Windows paths work, and every error ends up as a Rust error.
 
+// Every `unsafe` block here says why it is sound.
+#![warn(clippy::undocumented_unsafe_blocks)]
+
 use std::ffi::{c_void, CStr};
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
@@ -294,7 +297,8 @@ pub struct FlacReader {
     len: u64,
 }
 
-// The decoder is only used from the thread that owns the reader.
+// SAFETY: the decoder is only used through the reader, so from the thread
+// that owns it, and libFLAC ties a decoder to no thread.
 unsafe impl Send for FlacReader {}
 
 impl FlacReader {
@@ -340,6 +344,9 @@ impl FlacReader {
             channels: info.format.channels as usize,
             error: None,
         });
+        // SAFETY: `dec` is checked for null and freed on every failure. `state`
+        // is boxed, so the address the callbacks get stays put when the reader
+        // moves, and it lives until `drop` has deleted the decoder.
         unsafe {
             let dec = ffi::FLAC__stream_decoder_new();
             if dec.is_null() {
@@ -377,10 +384,12 @@ impl FlacReader {
     pub fn seek_frame(&mut self, frame: u64) -> Result<()> {
         self.state.out.clear();
         self.state.out_pos = 0;
+        // SAFETY: `dec` is the live decoder `open_decoder` made; only `drop` frees it.
         let ok = unsafe { ffi::FLAC__stream_decoder_seek_absolute(self.dec, frame) } != 0;
         let err = self.state.error.take();
         if !ok || err.is_some() {
             // After a failed seek the decoder must be flushed before reuse.
+            // SAFETY: as above.
             unsafe { ffi::FLAC__stream_decoder_flush(self.dec) };
             return Err(Error::format(&self.path, err.unwrap_or_else(|| format!("can't seek to sample {frame}"))));
         }
@@ -391,6 +400,7 @@ impl FlacReader {
     /// Finish decoding. Returns Ok(true) when MD5 checking was on and matched
     /// (or was off), Ok(false) on an MD5 mismatch.
     pub fn finish(mut self) -> Result<bool> {
+        // SAFETY: `dec` is the live decoder `open_decoder` made; only `drop` frees it.
         let ok = unsafe { ffi::FLAC__stream_decoder_finish(self.dec) } != 0;
         self.done = true;
         if let Some(e) = self.state.error.take() {
@@ -401,6 +411,8 @@ impl FlacReader {
 
     /// Decode the next frame into `state.out`; false at the end of the stream.
     fn decode_more(&mut self) -> Result<bool> {
+        // SAFETY: `dec` is the live decoder `open_decoder` made; only `drop` frees it.
+        // The state it reports indexes libFLAC's own table of C strings.
         unsafe {
             let state = ffi::FLAC__stream_decoder_get_state(self.dec);
             if state == ffi::FLAC__STREAM_DECODER_END_OF_STREAM {
@@ -452,6 +464,8 @@ impl crate::audio::PcmRead for FlacReader {
 
 impl Drop for FlacReader {
     fn drop(&mut self) {
+        // SAFETY: the decoder is live until here, and nothing uses it after;
+        // `state`, which the callbacks use, is dropped later.
         unsafe {
             if !self.done {
                 ffi::FLAC__stream_decoder_finish(self.dec);
@@ -584,6 +598,9 @@ pub struct FlacWriter {
     metadata: Vec<*mut ffi::FLAC__StreamMetadata>,
 }
 
+// SAFETY: the encoder and its metadata are only used through the writer, so
+// from the thread that owns it. libFLAC's own worker threads don't call back
+// into Rust except from within a call made here.
 unsafe impl Send for FlacWriter {}
 
 impl FlacWriter {
@@ -616,6 +633,10 @@ impl FlacWriter {
         }
         let file = File::create(path).at(path)?;
         let mut state = Box::new(EncState { file: BufWriter::with_capacity(1 << 16, file), error: None });
+        // SAFETY: `enc` and each metadata object are checked for null and freed
+        // on every failure; the metadata outlives the encoder (see `drop`).
+        // `state` is boxed, so the address the callbacks get stays put when the
+        // writer moves, and it lives until the encoder is deleted.
         unsafe {
             let enc = ffi::FLAC__stream_encoder_new();
             if enc.is_null() {
@@ -687,6 +708,8 @@ impl FlacWriter {
         if let Some(e) = &self.state.error {
             return Error::format(&self.path, e.clone());
         }
+        // SAFETY: `enc` is live until `drop`. The state it reports indexes
+        // libFLAC's own table of C strings.
         unsafe {
             let state = ffi::FLAC__stream_encoder_get_state(self.enc);
             if state == ffi::FLAC__STREAM_ENCODER_VERIFY_MISMATCH_IN_AUDIO_DATA {
@@ -724,6 +747,8 @@ impl crate::audio::PcmWrite for FlacWriter {
         self.carry = rest;
         let frames = (whole / block) as u32;
         if frames > 0 {
+            // SAFETY: `enc` is live until `drop`, and `samples` holds `frames`
+            // whole sample frames in the channel count it was set up with.
             let ok = unsafe { ffi::FLAC__stream_encoder_process_interleaved(self.enc, self.samples.as_ptr(), frames) };
             if ok == 0 {
                 return Err(self.encoder_error());
@@ -736,6 +761,7 @@ impl crate::audio::PcmWrite for FlacWriter {
         if !self.carry.is_empty() {
             return Err(Error::format(&self.path, "PCM data ended in the middle of a sample frame"));
         }
+        // SAFETY: `enc` is live until `drop`; the callbacks' `state` too.
         let ok = unsafe { ffi::FLAC__stream_encoder_finish(self.enc) } != 0;
         self.finished = true;
         if !ok {
@@ -748,6 +774,8 @@ impl crate::audio::PcmWrite for FlacWriter {
 
 impl Drop for FlacWriter {
     fn drop(&mut self) {
+        // SAFETY: the encoder and the metadata are live until here, freed once
+        // each (encoder first, as it points to the metadata), and not used after.
         unsafe {
             if !self.finished {
                 ffi::FLAC__stream_encoder_finish(self.enc);

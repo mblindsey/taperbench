@@ -2010,6 +2010,11 @@ tip = """Also download the MP3s, Ogg files, spectrograms and other copies archiv
 Usually not wanted: the uploader's lossless files are the show."""
 doc = "import.md#download-archive"
 
+[tools.iadownload_replace]
+tip = """Off, a file already in the show folder that isn't the same as archive.org's (one you tagged, or an info file
+with your notes) is left alone and listed as failed. On, archive.org's copy replaces it."""
+doc = "import.md#download-archive"
+
 [tools.import]
 tip = """Copy the shows on a data disc (CD-R, DVD, BD-R of .shn, .flac or other files) to a folder, retrying spots
 that don't read, then check the copies against the shows' checksum files."""

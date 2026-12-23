@@ -122,6 +122,8 @@ It goes online only when you ask it to:
   there, when you open Upload's archive.org section or click **Find the
   band** (a band changed on Show info is looked up again the same way),
   or to upload a show there ([Upload](upload.md));
+- to download a show from archive.org, when you use
+  [Download from archive.org](import.md#download-archive);
 - to open a link (this guide, GitHub, a show's page at one of your own
   setlist sources) in your web browser.
 

@@ -10,14 +10,17 @@
 //! format's native tag for the free-form fields tapers use (`VENUE`, `SOURCE`,
 //! `TAPER`, ...) that the generic tag can't carry.
 //!
-//! Tags are written into the file in place; the audio itself is never
-//! touched, so `.ffp` and `.st5` checksums stay valid after tagging (a plain
-//! `.md5` of the whole file does not).
+//! Tags are written to a copy of the file, which then takes the file's place
+//! (`rewrite`): saving tags rewrites the whole file, so a full disk or a
+//! crash halfway through would otherwise destroy the recording. The audio
+//! itself is never touched, so `.ffp` and `.st5` checksums stay valid after
+//! tagging (a plain `.md5` of the whole file does not).
 
 use std::path::Path;
 
 use lofty::ape::{ApeFile, ApeItem, ApeTag};
 use lofty::config::{ParseOptions, WriteOptions};
+use lofty::file::{FileType, TaggedFile};
 use lofty::flac::FlacFile;
 use lofty::id3::v2::Frame;
 use lofty::id3::v2::Id3v2Tag;
@@ -29,10 +32,11 @@ use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OpusFile, VorbisFile};
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::prelude::*;
+use lofty::probe::Probe;
 use lofty::tag::{ItemKey, ItemValue, Tag, TagType};
 use lofty::wavpack::WavPackFile;
 
-use crate::error::{Error, Result};
+use crate::error::{Error, IoContext, Result};
 
 /// The tag fields TaperBench edits. `None` means "leave as is" when merging.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -132,9 +136,64 @@ impl TagSet {
     }
 }
 
-/// A lofty error naming the file.
-fn lofty_err(path: &Path, e: impl std::fmt::Display) -> Error {
-    Error::format(path, format!("tags: {e}"))
+/// A lofty error naming the file, with its cause ("No space left on
+/// device"), which lofty's own message leaves out.
+fn lofty_err(path: &Path, e: impl std::error::Error) -> Error {
+    let mut msg = format!("tags: {e}");
+    let mut cause = e.source();
+    while let Some(c) = cause {
+        let c_text = c.to_string();
+        if !msg.contains(&c_text) {
+            msg.push_str(&format!(": {c_text}"));
+        }
+        cause = c.source();
+    }
+    Error::format(path, msg)
+}
+
+/// A file whose tags are being changed: the copy [`rewrite`] made.
+struct Work<'a> {
+    /// The copy, which has no telling name.
+    path: &'a Path,
+    /// What the original's extension says it is.
+    kind: Option<FileType>,
+}
+
+impl Work<'_> {
+    /// All the file's tags, read as the type its original's name gives.
+    fn tagged(&self) -> Result<TaggedFile> {
+        let e = |e| lofty_err(self.path, e);
+        let mut probe = Probe::open(self.path).map_err(|e| lofty_err(self.path, e))?;
+        if let Some(kind) = self.kind {
+            probe = probe.set_file_type(kind);
+        }
+        probe.read().map_err(e)
+    }
+}
+
+/// Change the tags of the file at `path` with `change`, which is given a
+/// copy of it beside it. The copy replaces the file only once `change` has
+/// finished and it is safely on the disk, so a full disk, a crash or a tag
+/// that can't be written leaves the file exactly as it was. (lofty saves
+/// most formats by emptying the file and writing all of it again.)
+///
+/// The file keeps its permissions and, when `path` is a link, the link
+/// stays and the file it leads to is changed. Needs as much free space as
+/// the file is big, and leave to write in its folder.
+fn rewrite(path: &Path, change: impl FnOnce(&Work) -> Result<()>) -> Result<()> {
+    let kind = Probe::open(path).map_err(|e| lofty_err(path, e))?.file_type();
+    let is_link = std::fs::symlink_metadata(path).at(path)?.file_type().is_symlink();
+    let real = if is_link { std::fs::canonicalize(path).at(path)? } else { path.to_path_buf() };
+    crate::util::write_replacing(&real, |copy| {
+        std::fs::copy(&real, copy).at(copy)?;
+        change(&Work { path: copy, kind })
+    })
+    // Name the user's file, not the copy, which is gone.
+    .map_err(|e| match e {
+        Error::Io { source, .. } => Error::Io { path: path.to_path_buf(), source },
+        Error::Format { msg, .. } => Error::format(path, msg),
+        e => e,
+    })
 }
 
 /// Whether TaperBench can read and write tags in this file.
@@ -156,7 +215,7 @@ pub fn read(path: &Path) -> Result<TagSet> {
     // Only the tags are needed, not the audio properties: skipping them
     // also keeps lofty's length arithmetic away from a damaged file's
     // header fields (a DSF claiming an absurd length overflowed it).
-    let file = lofty::probe::Probe::open(path)
+    let file = Probe::open(path)
         .and_then(|p| p.options(ParseOptions::new().read_properties(false)).read())
         .map_err(|e| lofty_err(path, e))?;
     let empty = Tag::new(file.primary_tag_type());
@@ -300,6 +359,11 @@ fn write_tags(path: &Path, t: &TagSet, mode: WriteMode, drop_cover: bool) -> Res
     if !supported(path) {
         return Err(Error::format(path, "this format has no tags TaperBench can write"));
     }
+    rewrite(path, |work| change_tags(work, t, mode, drop_cover))
+}
+
+fn change_tags(work: &Work, t: &TagSet, mode: WriteMode, drop_cover: bool) -> Result<()> {
+    let path = work.path;
     // Saving the generic tag rewrites the native one and drops what it can't
     // hold, so note those fields first and put them back afterwards.
     let prior = Native::read(path)?;
@@ -318,7 +382,7 @@ fn write_tags(path: &Path, t: &TagSet, mode: WriteMode, drop_cover: bool) -> Res
         }
     }
     let t = &t;
-    let mut file = lofty::read_from_path(path).map_err(|e| lofty_err(path, e))?;
+    let mut file = work.tagged()?;
     let tag_type = file.primary_tag_type();
     if file.tag(tag_type).is_none() {
         file.insert_tag(Tag::new(tag_type));
@@ -409,9 +473,8 @@ fn vorbis_set(t: &mut VorbisComments, key: &str, value: Option<&str>) {
 
 impl Native {
     fn read(path: &Path) -> Result<Native> {
-        use lofty::file::FileType;
         let io = |e: std::io::Error| Error::Io { path: path.into(), source: e };
-        let ft = lofty::probe::Probe::open(path)
+        let ft = Probe::open(path)
             .map_err(|e| lofty_err(path, e))?
             .guess_file_type()
             .map_err(io)?
@@ -614,8 +677,13 @@ impl Saved {
         if !supported(dst) {
             return Ok(());
         }
+        rewrite(dst, |work| self.put_on(work))
+    }
+
+    fn put_on(&self, work: &Work) -> Result<()> {
+        let dst = work.path;
         if let Some(src_tag) = &self.tag {
-            let mut to = lofty::read_from_path(dst).map_err(|e| lofty_err(dst, e))?;
+            let mut to = work.tagged()?;
             let mut tag = Tag::new(to.primary_tag_type());
             for item in src_tag.items() {
                 // The new file was not made by the source's encoder.
@@ -710,12 +778,15 @@ pub fn remove(path: &Path) -> Result<()> {
     if !supported(path) {
         return Err(Error::format(path, "this format has no tags TaperBench can write"));
     }
-    let file = lofty::read_from_path(path).map_err(|e| lofty_err(path, e))?;
-    let types: Vec<_> = file.tags().iter().map(|t| t.tag_type()).collect();
-    for tt in types {
-        tt.remove_from_path(path, WriteOptions::default()).map_err(|e| lofty_err(path, e))?;
-    }
-    Ok(())
+    rewrite(path, |work| {
+        let types: Vec<_> = work.tagged()?.tags().iter().map(|t| t.tag_type()).collect();
+        for tt in types {
+            // Opened here: `remove_from_path` goes by the file's extension.
+            let mut f = std::fs::OpenOptions::new().read(true).write(true).open(work.path).at(work.path)?;
+            tt.remove_from(&mut f, WriteOptions::default()).map_err(|e| lofty_err(work.path, e))?;
+        }
+        Ok(())
+    })
 }
 
 /// ReplayGain values in the conventional text form. Without `album` the

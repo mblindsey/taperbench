@@ -134,18 +134,18 @@ There are no GitHub issues yet; the IDs below are from the review triage.
    /proc, encoders still write their temp file by path (a folder swapped
    mid-write can redirect the write before publish refuses it); Windows
    checks only the folder path and moves by path.
-3. Security leftovers from the 0.1.10 security review: archive.org
-   downloads with no size and no MD5 have no size limit, and files whose
-   MD5 differs are replaced; Windows DLL search order
-   (`SetDefaultDllDirectories`). (Render replacing another show's
-   `.ttproj` was fixed after 0.1.28, review TB-07.)
+3. Security: the 0.1.10 review's leftovers are done (December 2026
+   assessment, DB-nn in CHANGELOG). Recommended but not built: running
+   plugins in a process of their own (a large design change). Known
+   upstream: `aotuv_lancer_vorbis_sys` 0.1.6 reads one int past a constant
+   table when writing Ogg (`psy.c:505`, harmless, found with
+   AddressSanitizer).
 4. From the independent review of 0.1.28 (fixed items are in CHANGELOG
    under their IDs, with tests in `crates/taper-cli/tests/safety.rs`;
    LIC-01 source archive, LIC-02 license wording and LIC-04 setlist.fm
    credit done as Michael chose). Still open: a relink step for
    projects whose recording is outside their folder (TB-10 now prefers
-   the local copy and says so), and a per-file and total size limit for
-   downloads with no listed size. setlist.fm's terms allow only short
+   the local copy and says so). setlist.fm's terms allow only short
    caching; setlists saved in projects and info files carry the credit
    and link, which Michael approved; revisit if setlist.fm objects.
 5. Smaller deferred items: VST3 threading, symlink reads, project version,

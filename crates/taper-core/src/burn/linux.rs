@@ -38,7 +38,7 @@ pub struct LinuxBurner {
     name: String,
 }
 
-// The handle is only used from one thread at a time.
+// SAFETY: the handle is only used from one thread at a time.
 unsafe impl Send for LinuxBurner {}
 
 fn err_text(buf: &[c_char]) -> String {

@@ -10,6 +10,9 @@
 //! which the reader asks for with `OPEN_WVC`. Like FLAC, WavPack can store the
 //! MD5 of the decoded audio, which [`test_file`] checks.
 
+// Every `unsafe` block here says why it is sound.
+#![warn(clippy::undocumented_unsafe_blocks)]
+
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::fs::File;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
@@ -51,6 +54,8 @@ struct WavpackConfig {
 impl Default for WavpackConfig {
     fn default() -> Self {
         // An all-zero config (null tag_strings) is what libwavpack expects as a base.
+        // SAFETY: a plain C struct of numbers and pointers, for which all zeros
+        // (null pointers) is a valid value.
         unsafe { std::mem::zeroed() }
     }
 }
@@ -147,6 +152,7 @@ fn c_path(path: &Path) -> Result<CString> {
 
 /// The library's last error message for `wpc`.
 fn error_message(wpc: *mut WavpackContext) -> String {
+    // SAFETY: callers pass a live context; the message is a C string it owns, copied before any other call.
     unsafe {
         let p = WavpackGetErrorMessage(wpc);
         if p.is_null() {
@@ -173,6 +179,8 @@ pub struct WavpackReader {
     strict: bool,
 }
 
+// SAFETY: the context is only used through the reader, so from the thread that
+// owns it, and libwavpack ties a context to no thread.
 unsafe impl Send for WavpackReader {}
 
 impl WavpackReader {
@@ -181,8 +189,12 @@ impl WavpackReader {
     pub fn open(path: &Path) -> Result<Self> {
         let name = c_path(path)?;
         let mut err = [0 as c_char; 128];
+        // SAFETY: `name` is NUL-terminated, and `err` is longer than the 80 bytes
+        // the library writes at most.
         let wpc = unsafe { WavpackOpenFileInput(name.as_ptr(), err.as_mut_ptr(), OPEN_WVC | OPEN_FILE_UTF8, 0) };
         if wpc.is_null() {
+            // SAFETY: the library leaves a NUL-terminated message in `err`, which was
+            // all zeros before.
             let msg = unsafe { CStr::from_ptr(err.as_ptr()) }.to_string_lossy().into_owned();
             return Err(Error::format(path, format!("WavPack: {msg}")));
         }
@@ -198,6 +210,7 @@ impl WavpackReader {
             md5: None,
             strict: false,
         };
+        // SAFETY: `wpc` was checked for null; `r` closes it if this returns early.
         unsafe {
             // Float samples come back as their raw 32-bit IEEE bits, already
             // in WAV float layout.
@@ -253,6 +266,7 @@ impl WavpackReader {
 
     /// Bits per sample as stored (e.g. 20), before rounding up to whole bytes.
     pub fn stored_bits(&self) -> u32 {
+        // SAFETY: `wpc` is live until `drop` closes it.
         unsafe { WavpackGetBitsPerSample(self.wpc) as u32 }
     }
 
@@ -260,12 +274,14 @@ impl WavpackReader {
     /// file. Known from the header, before decoding; lossy blocks met while
     /// decoding also clear it.
     pub fn is_lossless(&self) -> bool {
+        // SAFETY: `wpc` is live until `drop` closes it.
         unsafe { WavpackGetMode(self.wpc) & MODE_LOSSLESS != 0 && WavpackLossyBlocks(self.wpc) == 0 }
     }
 
     /// The MD5 of the audio stored at encode time, if any.
     pub fn stored_md5(&self) -> Option<[u8; 16]> {
         let mut m = [0u8; 16];
+        // SAFETY: `wpc` is live until `drop` closes it; an MD5 is the 16 bytes `m` has.
         let ok = unsafe { WavpackGetMD5Sum(self.wpc, m.as_mut_ptr()) } != 0;
         ok.then_some(m)
     }
@@ -292,11 +308,14 @@ impl crate::audio::PcmRead for WavpackReader {
             let ch = self.format.channels as usize;
             let frames = 4096u32;
             self.ibuf.resize(frames as usize * ch, 0);
+            // SAFETY: `wpc` is live, and `ibuf` has room for `frames` samples of each
+            // of the file's channels (`format.channels`, checked in `open`).
             let got = unsafe { WavpackUnpackSamples(self.wpc, self.ibuf.as_mut_ptr(), frames) } as usize;
             if got == 0 {
                 return Err(Error::format(&self.path, "WavPack file ended early"));
             }
             if self.strict {
+                // SAFETY: `wpc` is live until `drop` closes it.
                 let errors = unsafe { WavpackGetNumErrors(self.wpc) };
                 if errors > 0 {
                     return Err(Error::format(&self.path, format!("{errors} damaged WavPack block(s)")));
@@ -335,6 +354,7 @@ impl crate::audio::PcmRead for WavpackReader {
 
 impl Drop for WavpackReader {
     fn drop(&mut self) {
+        // SAFETY: `wpc` is live until here, closed once, and not used after.
         unsafe {
             WavpackCloseFile(self.wpc);
         }
@@ -353,6 +373,7 @@ pub fn test_file(path: &Path) -> Result<crate::flac::VerifyOutcome> {
     r.enable_md5();
     let mut buf = vec![0u8; 1 << 16];
     while r.read(&mut buf)? > 0 {}
+    // SAFETY: `r` keeps `wpc` live.
     let errors = unsafe { WavpackGetNumErrors(r.wpc) };
     if errors > 0 {
         return Err(Error::format(path, format!("{errors} damaged WavPack block(s)")));
@@ -438,6 +459,8 @@ pub struct WavpackWriter {
     closed: bool,
 }
 
+// SAFETY: the context is only used through the writer, so from the thread that
+// owns it, and libwavpack ties a context to no thread.
 unsafe impl Send for WavpackWriter {}
 
 impl WavpackWriter {
@@ -450,6 +473,8 @@ impl WavpackWriter {
         let file = File::create(path).at(path)?;
         let mut state =
             Box::new(OutState { file: BufWriter::with_capacity(1 << 16, file), first_block: None, error: None });
+        // SAFETY: `state` is boxed, so the address `block_out` gets stays put when
+        // the writer moves, and it lives until the context is closed.
         let wpc = unsafe {
             WavpackOpenFileOutput(block_out, &mut *state as *mut OutState as *mut c_void, std::ptr::null_mut())
         };
@@ -503,6 +528,8 @@ impl WavpackWriter {
             started: false,
             closed: false,
         };
+        // SAFETY: `wpc` was checked for null; `cfg` is only read during the call.
+        // `w` closes the context if this returns early.
         unsafe {
             if WavpackSetConfiguration64(wpc, &mut cfg, -1, std::ptr::null()) == 0 || WavpackPackInit(wpc) == 0 {
                 return Err(Error::format(path, format!("WavPack: {}", error_message(wpc))));
@@ -543,6 +570,8 @@ impl crate::audio::PcmWrite for WavpackWriter {
         }
         self.carry.drain(..whole);
         let frames = (whole / block) as u32;
+        // SAFETY: `wpc` is live, and `ibuf` holds `frames` whole sample frames in
+        // the channel count it was set up with.
         if unsafe { WavpackPackSamples(self.wpc, self.ibuf.as_mut_ptr(), frames) } == 0 {
             return Err(self.fail());
         }
@@ -554,6 +583,8 @@ impl crate::audio::PcmWrite for WavpackWriter {
             return Err(Error::format(&self.path, "PCM data ended in the middle of a sample frame"));
         }
         let mut digest: [u8; 16] = std::mem::take(&mut self.md5).finalize().into();
+        // SAFETY: `wpc` is live until it is closed, here or in `drop`; an MD5 is
+        // the 16 bytes `digest` has, and `first` is the whole first block.
         unsafe {
             if WavpackFlushSamples(self.wpc) == 0 {
                 return Err(self.fail());
@@ -582,6 +613,7 @@ impl crate::audio::PcmWrite for WavpackWriter {
 impl Drop for WavpackWriter {
     fn drop(&mut self) {
         if !self.closed {
+            // SAFETY: not closed yet, and not used after.
             unsafe {
                 WavpackCloseFile(self.wpc);
             }

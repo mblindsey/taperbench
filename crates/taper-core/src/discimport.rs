@@ -395,8 +395,9 @@ fn discs_impl() -> Vec<PathBuf> {
 fn free_space(path: &Path) -> Option<u64> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    // SAFETY: statvfs only writes the struct it is given.
+    // SAFETY: a plain C struct of numbers, for which all zeros is valid.
     let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `c` is NUL-terminated, and only `s` is written.
     if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
         return None;
     }
