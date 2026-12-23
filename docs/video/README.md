@@ -27,7 +27,7 @@ folder (`/tmp/taperbench-video` on Linux, under `$TMPDIR` on macOS and
 
 ## Making a video
 
-You need Rust, Python 3.12 or newer, ffmpeg, mdBook and Chromium (on Linux
+You need Rust, Python 3.12 or 3.13, ffmpeg, mdBook and Chromium (on Linux
 the same packages CI installs for the GUI tests: `libasound2-dev` and
 `mesa-vulkan-drivers`). Then:
 
@@ -120,7 +120,8 @@ newer packages, edit the versions in `requirements.in` and make
 next release then makes every video again (`requirements.txt` is among
 their inputs). Dependabot proposes newer versions once a month, using the
 Python version in `.python-version`: keep it one that every package here
-supports, and the same as `--python-version` in `requirements.in`.
+supports, and the same as `--python-version` in `requirements.in` and
+`python-version` in `videos.yml`, which makes the videos with it.
 
 ## Tests
 
