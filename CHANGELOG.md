@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.30
 
 Fixes from a security assessment of 0.1.29 (its area numbers in brackets).
 
@@ -20,13 +20,15 @@ Fixes from a security assessment of 0.1.29 (its area numbers in brackets).
 - On Windows, TaperBench loads the system DLLs it is linked to only from
   the Windows system folder, never from the folder the program is in.
   [DB-10]
-- The privacy page now lists downloading a show among the things that go
-  online. [DB-07]
+- The guide's privacy page and the About window now list downloading a
+  show among the things that go online. [DB-07]
 - New tests fill the disk partway through every output format and every
   kind of tag writing. [DB-11]
 - Updated the libraries that write Shorten and Monkey's Audio files and
   read and write True Audio (`oxideav-shorten` 0.0.5, `oxideav-ape` 0.0.6,
   `oxideav-tta` 0.0.5). The files they write are the same, byte for byte.
+- The demo videos are narrated again with a newer version of the same
+  voice, which reads numbers such as 44.1 and 2,352 correctly.
 - For contributors: Dependabot's Rust updates get their regenerated
   license list by themselves (`.github/workflows/license-list.yml`), and
   its monthly check of the demo videos' Python packages works again.

@@ -1,6 +1,6 @@
 # TaperBench status
 
-Updated for the 0.1.29 release (December 2026); the sections below 0.1.11
+Updated for the 0.1.30 release (December 2026); the sections below 0.1.11
 were not rewritten in between. The next coordinator reads
 this with SPEC.md and CLAUDE.md. Details of each release are in CHANGELOG.md.
 
@@ -107,9 +107,15 @@ this with SPEC.md and CLAUDE.md. Details of each release are in CHANGELOG.md.
   render, plugin hosts, CD rip/burn/import, projects, tags, cue,
   torrents; IDs `R4 ...`). The ALAC decoder is now a fixed copy in
   `crates/alac-decoder`.
+- **0.1.30** (pre-release): the December 2026 security assessment's fixes
+  (#210, IDs `DB-nn`: safe tag writing, archive.org downloads that keep
+  files already there, Windows DLL loading); Shorten, Monkey's Audio and
+  True Audio crates updated, output unchanged (#203); Dependabot's Rust
+  and Python updates work unattended (#207); newer narration package
+  (#209), so its Videos job makes all 34 again.
 
 ## In flight
-- Nothing. The Dependabot updates open at 0.1.29 are merged; mp3lame-sys
+- Nothing. No Dependabot updates are open at 0.1.30; mp3lame-sys
   0.2.1 is ignored in `.github/dependabot.yml` (it doesn't link in the
   musl or Intel Mac builds), so Dependabot offers the next version only.
   license-list.yml adds the regenerated license list to its Rust updates.
