@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.30
 
 Fixes from a security assessment of 0.1.29 (its area numbers in brackets).
 
@@ -27,6 +27,8 @@ Fixes from a security assessment of 0.1.29 (its area numbers in brackets).
 - Updated the libraries that write Shorten and Monkey's Audio files and
   read and write True Audio (`oxideav-shorten` 0.0.5, `oxideav-ape` 0.0.6,
   `oxideav-tta` 0.0.5). The files they write are the same, byte for byte.
+- The demo videos are narrated again with a newer version of the same
+  voice, which reads numbers such as 44.1 and 2,352 correctly.
 - For contributors: Dependabot's Rust updates get their regenerated
   license list by themselves (`.github/workflows/license-list.yml`), and
   its monthly check of the demo videos' Python packages works again.
