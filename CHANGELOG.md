@@ -20,8 +20,8 @@ Fixes from a security assessment of 0.1.29 (its area numbers in brackets).
 - On Windows, TaperBench loads the system DLLs it is linked to only from
   the Windows system folder, never from the folder the program is in.
   [DB-10]
-- The privacy page now lists downloading a show among the things that go
-  online. [DB-07]
+- The guide's privacy page and the About window now list downloading a
+  show among the things that go online. [DB-07]
 - New tests fill the disk partway through every output format and every
   kind of tag writing. [DB-11]
 - Updated the libraries that write Shorten and Monkey's Audio files and

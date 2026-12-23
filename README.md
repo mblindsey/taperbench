@@ -699,8 +699,8 @@ note and no-warranty note, which the guide also has
 ([About, license and privacy](https://taperbench.com/licenses.html)).
 In short: TaperBench collects nothing about you and goes online only when
 you ask it to (a setlist or band abbreviation lookup, an archive.org
-upload, a link, or an update check if you turn that on in Settings). There's no
-separate user agreement; the GPL is its only license.
+download or upload, a link, or an update check if you turn that on in
+Settings). There's no separate user agreement; the GPL is its only license.
 
 It includes code from other open-source projects, all under licenses that
 allow this: libFLAC, libogg, libvorbis (aoTuV), libopus and WavPack (BSD),
