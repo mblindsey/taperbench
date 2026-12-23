@@ -7,7 +7,10 @@ Music players, phones and the Live Music Archive show them.
 [Render](render.md#tags) tags the tracks it writes from
 [Show info](show-info.md). **Edit tags**, on the [Tools](tools.md) tab, is for
 files you already have: it writes the same details to every file you're
-working on, changing the files themselves.
+working on, changing the files themselves. The audio isn't touched. Each
+file is written as a complete copy that then takes the old one's place, so
+if the disk fills up or the drive is pulled out, the file stays as it was.
+That needs free space for one more copy of the largest file.
 
 Fill in the boxes you want to set and press **Write tags to N files**.
 **Empty boxes leave the files' existing tags alone**, unless

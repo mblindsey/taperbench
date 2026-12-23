@@ -954,6 +954,10 @@ struct DownloadArgs {
     /// List the files and exit
     #[arg(long)]
     list: bool,
+    /// Replace files already in the show folder that differ from archive.org's; without it they are
+    /// left alone (they may hold your own tags or notes) and listed as failed
+    #[arg(long)]
+    force: bool,
 }
 
 #[derive(Args)]
@@ -2015,6 +2019,7 @@ fn download_cmd(a: DownloadArgs) -> Result<bool> {
         &id,
         &files,
         &a.to,
+        a.force,
         |f, o| {
             line.borrow_mut().end_line();
             match o {

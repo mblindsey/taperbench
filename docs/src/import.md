@@ -171,7 +171,11 @@ archive.org no longer has, or won't give out, isn't asked for again, and
 Files already in the folder with the right MD5 are kept (or, for a file
 archive.org lists no MD5 for, the right size: a file only gets its name
 once it has fully arrived), so a download that stopped or failed can
-simply be run again. The summary line says how many files matched
+simply be run again. A file already there that differs from archive.org's,
+such as a track you tagged or an info file with your own notes, is left
+alone and listed as failed; tick **Replace files already there that
+differ** to have archive.org's copy take its place. A file with no listed
+size is given up on at 1 GB. The summary line says how many files matched
 archive.org's MD5, how many could be checked only by size, and how many
 had nothing listed to check against. The progress bar counts only files that arrived or
 were already there: a file that fails is taken out of the total. archive.org's own
@@ -186,4 +190,5 @@ with the reason.
 
 From the command line:
 `taper download gd1977-05-08.sbd.miller.flac16 --to ~/Music/Shows`
-(`--list` lists the files first; `--all` takes the copies too).
+(`--list` lists the files first; `--all` takes the copies too; `--force`
+replaces files already there that differ).

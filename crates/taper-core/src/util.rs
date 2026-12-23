@@ -550,8 +550,9 @@ impl FolderHandle {
         use std::os::fd::FromRawFd;
         let (d, c) = self.at(name)?;
         let flags = flags | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-        // SAFETY: `c` is NUL-terminated; a new fd is owned by the File only.
+        // SAFETY: `c` is NUL-terminated.
         let fd = cvt(unsafe { libc::openat(d, c.as_ptr(), flags, mode) })?;
+        // SAFETY: `cvt` made sure the fd is one; it is new, and only the File owns it.
         Ok(unsafe { std::fs::File::from_raw_fd(fd) })
     }
 
@@ -585,6 +586,7 @@ impl FolderHandle {
         let (d, c) = self.at(name)?;
         // SAFETY: fstatat fills the zeroed struct, or fails.
         let mut st: libc::stat = unsafe { std::mem::zeroed() };
+        // SAFETY: `c` is NUL-terminated and `st` is the struct it writes.
         cvt(unsafe { libc::fstatat(d, c.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) })?;
         Ok((st.st_dev as u64, st.st_ino as u64))
     }
@@ -633,8 +635,10 @@ impl FolderHandle {
         // SAFETY: (f)statfs fills the zeroed struct, or fails.
         let mut st: libc::statfs = unsafe { std::mem::zeroed() };
         let r = match &self.fd {
+            // SAFETY: `f` is open and `st` is the struct it writes.
             Some(f) => unsafe { libc::fstatfs(f.as_raw_fd(), &mut st) },
             None => match c_name(self.folder.as_os_str()) {
+                // SAFETY: `c` is NUL-terminated and `st` is the struct it writes.
                 Ok(c) => unsafe { libc::statfs(c.as_ptr(), &mut st) },
                 Err(_) => -1,
             },

@@ -88,7 +88,9 @@ This must work well before anything else:
   lists, projects) are reported as damaged, naming the file and, where
   possible, the place. They never crash or hang the program, and size
   limits keep them from using unbounded memory.
-- **Originals are never changed.** Outputs are written to a temporary file,
+- **Originals are never changed.** Jobs that do change your own files
+  (tags, ReplayGain) write a complete copy first and then swap it in, so a
+  failure leaves the file as it was. Outputs are written to a temporary file,
   synced, then moved into place. Without "Replace files already there"
   (`--force`) nothing is overwritten, and a batch is checked before any
   file is written (no two outputs on one file, no output over an input).

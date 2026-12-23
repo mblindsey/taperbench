@@ -12,6 +12,10 @@
 //! relative path: one that is absolute, has `..`, or names a drive is
 //! refused rather than written outside the destination. Nothing here sends
 //! the user's keys: downloads of public items need none.
+//!
+//! A file already in the show folder that isn't archive.org's (an info file
+//! the user has added to, tracks they have tagged) is theirs: it is left
+//! alone, and said to be, unless they ask to replace it.
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -153,7 +157,9 @@ pub enum Outcome {
 }
 
 /// Download `files` of item `identifier` into `dest/<identifier>`. A file
-/// already there with the right MD5 (or size, when no MD5 is listed) is kept; the rest are written to a
+/// already there with the right MD5 (or size, when no MD5 is listed) is kept;
+/// one that differs is left alone and reported as failed, unless `replace`
+/// is set; the rest are written to a
 /// new hidden temporary file of their own, checked against archive.org's
 /// MD5 (and size), and only then given their name. A file that arrives damaged, or whose connection
 /// stalls for [`STALL`], is tried again twice; one archive.org doesn't
@@ -163,17 +169,27 @@ pub fn download(
     identifier: &str,
     files: &[RemoteFile],
     dest: &Path,
+    replace: bool,
     mut note: impl FnMut(&RemoteFile, &Outcome),
     mut progress: impl FnMut(u64, u64),
     cancel: impl Fn() -> bool,
 ) -> Result<(PathBuf, Vec<(String, Outcome)>)> {
-    download_from("https://archive.org", identifier, files, dest, STALL, &mut note, &mut progress, &cancel)
+    download_from("https://archive.org", identifier, files, dest, replace, STALL, &mut note, &mut progress, &cancel)
 }
 
 /// How long a download may go without a byte before it's given up and
 /// tried again. Only a stall: a large file on a slow connection takes as
 /// long as it takes.
 pub const STALL: Duration = Duration::from_secs(120);
+
+/// The most to accept of a file archive.org lists no size for, so an answer
+/// that never ends can't fill the disk. Only small bookkeeping and text
+/// files come without a size; the largest recordings always have one.
+const MAX_UNLISTED: u64 = 1 << 30;
+
+/// Why a file in the way was left alone.
+const DIFFERENT_HERE: &str = "a different file with this name is already in the folder, so it was left alone \
+                              (yours may have new tags or notes): move it away, or choose to replace files that differ";
 
 /// Why one try at a file failed, and whether another try could help.
 struct Failed {
@@ -205,6 +221,7 @@ fn download_from(
     identifier: &str,
     files: &[RemoteFile],
     dest: &Path,
+    replace: bool,
     stall: Duration,
     note: &mut dyn FnMut(&RemoteFile, &Outcome),
     progress: &mut dyn FnMut(u64, u64),
@@ -223,6 +240,8 @@ fn download_from(
         .timeout_per_read(Some(stall))
         .user_agent(concat!("TaperBench/", env!("CARGO_PKG_VERSION"), " (+https://github.com/mblindsey/taperbench)"))
         .http_status_as_error(false)
+        // Never sent on to a plain http:// address (tests use one).
+        .https_only(base.starts_with("https://"))
         .build()
         .into();
     // Bytes of the files that arrived or were already here; a file that
@@ -252,6 +271,10 @@ fn download_from(
                 let path = folder.join(&rel);
                 if already_here(&path, f) {
                     Outcome::AlreadyHere
+                } else if !replace && fs::symlink_metadata(&path).is_ok() {
+                    // Asked before fetching, to save the download;
+                    // `publish` makes sure again.
+                    Outcome::Failed(DIFFERENT_HERE.into())
                 } else {
                     let url = format!(
                         "{base}/download/{id}/{}",
@@ -263,7 +286,7 @@ fn download_from(
                         if cancel() {
                             return Err(Error::msg("stopped"));
                         }
-                        match fetch(&agent, &url, &path, f, done, total, progress, cancel) {
+                        match fetch(&agent, &url, &path, f, replace, done, total, progress, cancel) {
                             Ok(()) => {
                                 got = Some(Outcome::Downloaded);
                                 break;
@@ -306,6 +329,7 @@ fn fetch(
     url: &str,
     path: &Path,
     f: &RemoteFile,
+    replace: bool,
     done: u64,
     total: u64,
     progress: &mut dyn FnMut(u64, u64),
@@ -356,6 +380,12 @@ fn fetch(
             if f.size > 0 && got > f.size {
                 return Err(Error::msg(format!("got more than the {} bytes archive.org lists", f.size)));
             }
+            if f.size == 0 && got > MAX_UNLISTED {
+                return Err(Error::msg(format!(
+                    "stopped at {} MB: archive.org lists no size for this file",
+                    MAX_UNLISTED >> 20
+                )));
+            }
             progress(done + got.min(f.size), total);
         }
         w.flush().at(&part)?;
@@ -370,7 +400,9 @@ fn fetch(
     })();
     // On an error the temporary file goes when `tmp` is dropped.
     result?;
-    Ok(crate::util::publish(tmp, path, true)?)
+    // Trying again wouldn't help: the file is complete, only its place is
+    // taken or can't be written.
+    crate::util::publish(tmp, path, replace).map_err(|error| Failed { error, again: false })
 }
 
 /// Whether `f` is already in the folder, so it isn't fetched again: the same
@@ -576,6 +608,7 @@ mod tests {
             id,
             &files,
             tmp.path(),
+            false,
             STALL,
             &mut |f, o| seen.push((f.name.clone(), o.clone())),
             &mut |_, _| {},
@@ -615,7 +648,8 @@ mod tests {
         let files = vec![file("notes.txt.part", b"first"), file("notes.txt", b"second")];
         let (base, server) = fake(vec![ok(b"first"), ok(b"second")]);
         let (folder, outcomes) =
-            download_from(&base, id, &files, tmp.path(), STALL, &mut |_, _| {}, &mut |_, _| {}, &|| false).unwrap();
+            download_from(&base, id, &files, tmp.path(), false, STALL, &mut |_, _| {}, &mut |_, _| {}, &|| false)
+                .unwrap();
         server.join().unwrap();
         assert!(outcomes.iter().all(|(_, o)| *o == Outcome::Downloaded), "{outcomes:?}");
         assert_eq!(fs::read(folder.join("notes.txt.part")).unwrap(), b"first");
@@ -670,6 +704,7 @@ mod tests {
             "gd1977-05-08.sbd.x",
             &[remote("t01.flac", &body)],
             tmp.path(),
+            false,
             Duration::from_secs(1),
             &mut |_, _| {},
             &mut |_, _| {},
@@ -691,6 +726,7 @@ mod tests {
             "gd1977-05-08.sbd.x",
             &[remote("t01.flac", b"audio")],
             tmp.path(),
+            false,
             STALL,
             &mut |_, _| {},
             &mut |_, _| {},
@@ -716,6 +752,7 @@ mod tests {
             "gd1977-05-08.sbd.x",
             &[remote("t01.flac", b"audio"), remote("t02.flac", b"good")],
             tmp.path(),
+            false,
             STALL,
             &mut |_, _| {},
             &mut |done, total| seen.push((done, total)),
@@ -743,13 +780,15 @@ mod tests {
             original: true,
             format: String::new(),
         };
-        // t02 is the wrong size, so it is fetched again; t01 isn't.
+        // t02 is the wrong size, so (asked to replace) it is fetched again;
+        // t01 isn't.
         let (base, server) = fake(vec![ok(b"whole")]);
         let (folder, outcomes) = download_from(
             &base,
             id,
             &[no_md5("t01.flac", 5), no_md5("t02.flac", 5)],
             tmp.path(),
+            true,
             STALL,
             &mut |_, _| {},
             &mut |_, _| {},
@@ -762,6 +801,35 @@ mod tests {
         );
         assert_eq!(fs::read(folder.join("t02.flac")).unwrap(), b"whole");
         assert_eq!(server.join().unwrap().len(), 1);
+    }
+
+    /// A file of the user's own under a listed name (an info file with
+    /// their notes) isn't replaced, or even fetched, unless they ask.
+    #[test]
+    fn a_different_file_already_here_is_left_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let id = "gd1977-05-08.sbd.x";
+        let mine = tmp.path().join(id).join("info.txt");
+        fs::create_dir_all(mine.parent().unwrap()).unwrap();
+        fs::write(&mine, b"my notes").unwrap();
+        let files = [remote("info.txt", b"theirs"), remote("t01.flac", b"audio")];
+        let get = |base: &str, replace| {
+            download_from(base, id, &files, tmp.path(), replace, STALL, &mut |_, _| {}, &mut |_, _| {}, &|| false)
+                .unwrap()
+                .1
+        };
+        // Only the track is asked for.
+        let (base, server) = fake(vec![ok(b"audio")]);
+        let outcomes = get(&base, false);
+        assert!(matches!(&outcomes[0].1, Outcome::Failed(why) if why.contains("left alone")), "{outcomes:?}");
+        assert_eq!(outcomes[1].1, Outcome::Downloaded);
+        assert_eq!(fs::read(&mine).unwrap(), b"my notes");
+        assert_eq!(server.join().unwrap().len(), 1);
+
+        let (base, server) = fake(vec![ok(b"theirs")]);
+        assert_eq!(get(&base, true)[0].1, Outcome::Downloaded);
+        assert_eq!(fs::read(&mine).unwrap(), b"theirs");
+        server.join().unwrap();
     }
 
     #[test]
@@ -778,6 +846,7 @@ mod tests {
             "gd1977-05-08.sbd.x",
             &[remote("t01.flac", b"audio")],
             tmp.path(),
+            false,
             STALL,
             &mut |_, _| {},
             &mut |_, _| {},
@@ -803,6 +872,7 @@ mod tests {
             "gd77-05-08.x",
             &[evil],
             tmp.path(),
+            false,
             STALL,
             &mut |_, _| {},
             &mut |_, _| {},

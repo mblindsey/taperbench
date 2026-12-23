@@ -23,7 +23,22 @@ pub fn taper(args: &[&str], cwd: &Path) -> (bool, String) {
 
 /// [`taper`] with extra environment variables.
 pub fn taper_with(args: &[&str], cwd: &Path, env: &[(&str, &Path)]) -> (bool, String) {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_taper"));
+    run_taper(Command::new(env!("CARGO_BIN_EXE_taper")), args, cwd, env)
+}
+
+/// [`taper`] unable to write any file past about `bytes` (half that or
+/// less where `sh` counts in smaller units), as if the disk filled up
+/// there: the write fails partway through the file.
+#[cfg(unix)]
+pub fn taper_on_full_disk(args: &[&str], cwd: &Path, bytes: u64) -> (bool, String) {
+    let mut cmd = Command::new("sh");
+    // Without the trap the system would kill the program instead.
+    cmd.args(["-c", r#"trap "" XFSZ; ulimit -f "$0" || exit 99; exec "$@""#]);
+    cmd.arg((bytes / 1024).max(1).to_string()).arg(env!("CARGO_BIN_EXE_taper"));
+    run_taper(cmd, args, cwd, &[])
+}
+
+fn run_taper(mut cmd: Command, args: &[&str], cwd: &Path, env: &[(&str, &Path)]) -> (bool, String) {
     cmd.args(args).current_dir(cwd).env("TAPERBENCH_CONFIG_DIR", cwd.join(".taper-config"));
     for (k, v) in env {
         cmd.env(k, v);
