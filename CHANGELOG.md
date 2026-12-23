@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- For contributors: the demo videos are built with Python 3.12, which their
+  packages are pinned for, instead of the build machine's own Python. Its
+  newer version stopped 0.1.30's videos from being made with the release.
+
 ## 0.1.30
 
 Fixes from a security assessment of 0.1.29 (its area numbers in brackets).
