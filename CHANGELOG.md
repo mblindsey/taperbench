@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.31
 
 - For contributors: the demo videos are built with Python 3.12, which their
   packages are pinned for, instead of the build machine's own Python. Its
