@@ -1,6 +1,6 @@
 # TaperBench status
 
-Updated for the 0.1.30 release (December 2026); the sections below 0.1.11
+Updated for the 0.1.31 release (December 2026); the sections below 0.1.11
 were not rewritten in between. The next coordinator reads
 this with SPEC.md and CLAUDE.md. Details of each release are in CHANGELOG.md.
 
@@ -113,9 +113,13 @@ this with SPEC.md and CLAUDE.md. Details of each release are in CHANGELOG.md.
   True Audio crates updated, output unchanged (#203); Dependabot's Rust
   and Python updates work unattended (#207); newer narration package
   (#209), so its Videos job makes all 34 again.
+- **0.1.31** (pre-release): no change to the app itself. The Releases page
+  holds only the app's downloads, and the demo videos live on the guide's
+  site (#213); they're built with Python 3.12, which 0.1.30's Videos job
+  failed without (#212).
 
 ## In flight
-- Nothing. No Dependabot updates are open at 0.1.30; mp3lame-sys
+- Nothing. No Dependabot updates are open at 0.1.31; mp3lame-sys
   0.2.1 is ignored in `.github/dependabot.yml` (it doesn't link in the
   musl or Intel Mac builds), so Dependabot offers the next version only.
   license-list.yml adds the regenerated license list to its Rust updates.
