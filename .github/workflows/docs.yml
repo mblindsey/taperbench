@@ -2,10 +2,10 @@ name: Docs
 
 # Builds the user guide (docs/, mdBook) for every pull request that changes
 # it, so broken pages are caught early, and publishes it to GitHub Pages from
-# main, with the demo videos of the newest release that has them
-# (videos.yml starts it again when it has made new ones). Pushes run only
-# for main, so a pull request's branch isn't built twice. Publishing needs Settings > Pages > Build and deployment > Source
-# set to "GitHub Actions".
+# main, with the newest demo videos (videos.yml makes them for each release
+# and starts this again). Pushes run only for main, so a pull request's
+# branch isn't built twice. Publishing needs Settings > Pages > Build and
+# deployment > Source set to "GitHub Actions".
 
 on:
   push:
@@ -25,6 +25,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # download the videos artifact
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
@@ -32,21 +35,22 @@ jobs:
           tool: mdbook
       - name: Build the guide
         run: mdbook build docs
-      # The demo videos the Videos page plays: those attached to the newest
-      # release that has them (videos.yml makes them for each release). A
-      # guide published before any has them just has no videos yet.
+      # The demo videos the Videos page plays. Publishing replaces the whole
+      # site, which is where they're kept, so they're fetched first: from
+      # the last videos.yml run, or else from the site as it is. If they
+      # can't be, nothing is published and the site stays as it was.
       - name: Add the demo videos
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          for tag in $(gh release list --limit 20 --json tagName --jq '.[].tagName'); do
-            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -q '\.mp4$'; then
-              gh release download "$tag" --pattern '*.mp4' --pattern '*.vtt' --dir docs/book/videos
-              echo "Videos from $tag"
-              break
-            fi
-          done
+        run: python3 docs/video/fetch_videos.py docs/book/videos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: video-sums
+          path: docs/book/videos/SHA256SUMS.txt
+          retention-days: 3
+          if-no-files-found: error
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/main'
         with:
@@ -65,3 +69,23 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # The published site must serve every video: it's the only lasting copy.
+  # Started by hand or by videos.yml, this downloads them all and compares
+  # their bytes; after an ordinary push it only asks for each one.
+  check-videos:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: video-sums
+          path: target/video-sums
+      - name: Check that the site serves the videos
+        env:
+          FULL: ${{ github.event_name == 'workflow_dispatch' && '--full' || '' }}
+        run: python3 docs/video/fetch_videos.py --check $FULL target/video-sums

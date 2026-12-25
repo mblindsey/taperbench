@@ -662,7 +662,8 @@ Cargo home, before anything is published). The release's notes are that
 version's CHANGELOG section, followed by GitHub's list of merged pull
 requests, so write the section for people downloading it, with full links
 rather than links to files in the repository. Then `videos.yml` builds the
-demo videos, attaches them to the same release and republishes the guide.
+demo videos and republishes the guide with them; the Releases page holds
+only the app's downloads and the files that go with them.
 Versions `0.x` are published as pre-releases; from `1.0.0` on they are full
 releases.
 

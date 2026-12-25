@@ -8,9 +8,11 @@ app changes, run the script again and the video follows.
 | --- | --- |
 | `scripts/` | One script per video: the app steps to film, each beat's narration and what's on screen while it's said, and the YouTube chapters. `g` is getting started, `w` working on a show, `t` the tools |
 | `make_video.py` | Builds a video from a script (below) |
+| `fetch_videos.py` | Gets the newest finished videos, for the workflows that publish or reuse them (below) |
 | `lexicon.py` | How the narrator says tapers' jargon (WAV is "wave", FLAC "flack", shntool "shin tool") |
 | `requirements.in` | The Python packages `make_video.py` needs, each pinned to one version |
 | `test_make_video.py` | Tests of `make_video.py` and `lexicon.py` that need none of their packages (below) |
+| `test_fetch_videos.py` | Tests of `fetch_videos.py`, which need no network |
 | `requirements.txt` | Made from `requirements.in`: those packages and every package they need, each with its files' SHA-256 hashes (below) |
 
 The app's frames come from one test, `video_frames` in
@@ -62,21 +64,30 @@ or says nothing, is refused with a message saying which.
 Each release makes its videos: `release.yml` calls `videos.yml`. Its
 `build` job, with a read-only token, makes them and keeps the videos
 `video-inputs.txt` lists (only whole ones, made or copied); its `publish`
-job, which runs no code from the repository or any package, attaches
-those videos, their captions, chapters and `video-inputs.txt` to the
-release, then starts `docs.yml`. That publishes the guide with the newest release's videos in
-`videos/`, where the guide's Videos page (`docs/src/videos.md`) plays
+job, which runs no code from the repository or any package, starts
+`docs.yml`. That publishes the guide with the newest videos in `videos/`,
+with their captions, chapters, `video-inputs.txt` and a `SHA256SUMS.txt`,
+where the guide's Videos page (`docs/src/videos.md`) plays
 them, with captions; each matching guide page links to its video. Nothing
-is committed: the videos live in the releases. `videos.yml` can also be run
-by hand for an existing release's tag (tick `everything` to make every
-video again).
+is committed, and nothing goes on the Releases page, which holds only the
+app's downloads. `videos.yml` can also be run by hand for the newest
+release's tag (tick `everything` to make every video again).
+
+The videos live on the guide's site. Publishing replaces the whole site,
+so `docs.yml` first fetches them with `fetch_videos.py`: from the newest
+`videos` artifact a `videos.yml` run on main left (GitHub keeps it for 90
+days) and, for any video not in it, from the live site. If one can't be
+fetched, nothing is published and the site stays as it was. After
+publishing, the `check-videos` job makes sure the site serves every one.
+If the videos are ever lost from both places, run `videos.yml` for the
+newest release's tag: it makes them all again, in about two hours.
 
 ### Only what changed
 
 Narrating and encoding take most of the three minutes a video takes, so a
-release makes again only the videos that changed. `videos.yml` downloads
-the last release that has a `video-inputs.txt`, with its videos, and runs
-`make_video.py --reuse` on that folder. Every video's pictures are still
+release makes again only the videos that changed. `videos.yml` fetches
+the newest videos and their `video-inputs.txt` with `fetch_videos.py`, and
+runs `make_video.py --reuse` on that folder. Every video's pictures are still
 taken (the app frames and guide pages: about 20 minutes for them all), then
 hashed with:
 
@@ -86,13 +97,13 @@ hashed with:
 - the video's script;
 - `make_video.py`, `lexicon.py` and `requirements.txt`.
 
-If the hash matches the one the last release listed, its `.mp4`, `.srt`,
+If the hash matches the one listed there, its `.mp4`, `.srt`,
 `.vtt` and `.chapters.txt` are copied instead of being made again. So a
 change to the app's look, a guide page a video shows, or a script's words
 makes only the videos it touches again, while a change to the narrator's
 pronunciations or to how videos are drawn makes them all. A video whose
-pictures show the version number is made again each release. The first release with this has no `video-inputs.txt` to
-compare with, and makes them all.
+pictures show the version number is made again each release. If the last videos
+can't be fetched, it makes them all.
 
 The first run downloads the voice model (about 340 MB, from the kokoro-onnx
 releases on GitHub) into `~/.cache/taperbench-video` (or
@@ -109,7 +120,7 @@ touches only the narration.
 ## Packages and what CI trusts
 
 `videos.yml` runs `make_video.py` in a job with a read-only token (only a
-separate job, which runs nothing but `gh`, can change the release), and
+separate job, which runs nothing but `gh`, can start the publishing), and
 still nothing it installs floats:
 `requirements.txt` pins every package, and every package those need, to
 one version and the SHA-256 of its files, and CI installs it with
@@ -133,6 +144,8 @@ tools without making a video:
   fixtures, presets and themes the driver knows; pages whose source
   exists; each beat saying something WebVTT can carry and showing only
   pictures the script makes; a chapter at the start and at least three.
+- `test_fetch_videos.py` tests where `fetch_videos.py` takes each video
+  from, and that it fails rather than leave one out.
 - `test_make_video.py` tests `make_video.py` and `lexicon.py` (the
   pronunciations, captions, timeline, `video-inputs.txt` and that a failed
   video leaves nothing behind) with none of their packages installed:
