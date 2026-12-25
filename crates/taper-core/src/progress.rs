@@ -267,7 +267,7 @@ impl Tracker {
             return Some(Duration::ZERO);
         }
         // Over a week means stalled: say nothing rather than nonsense.
-        (rate > 0.0).then(|| left / rate).filter(|&s| s < 7.0 * 86400.0).map(Duration::from_secs_f64)
+        (rate > 0.0).then_some(left / rate).filter(|&s| s < 7.0 * 86400.0).map(Duration::from_secs_f64)
     }
 
     /// The parts of a progress line, in order: percent, amounts, rate and
