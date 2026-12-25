@@ -1,27 +1,31 @@
 name: Videos
 
 # Makes the demo videos (docs/video/scripts, see docs/video/README.md)
-# from the app as it is at the release, attaches them to that release, and
-# then republishes the guide, whose Videos page plays them. release.yml
+# from the app as it is at the release, keeps them as this run's "videos"
+# artifact, and then republishes the guide (docs.yml), whose Videos page
+# plays them: the guide's site is where they live. They never go on the
+# Releases page, which holds only the app's downloads. release.yml
 # calls this after a release is published; it never runs on pull requests
 # or ordinary pushes. Every video's app pictures are taken again (about 20
 # minutes), but only a video whose pictures, script or video tools changed
 # is narrated and encoded again (about 3 minutes each; all 34 take about
-# two hours): the rest are copied from the last release that has videos,
-# by the hashes in its video-inputs.txt. workflow_dispatch makes them for
-# an existing release's tag, and with `everything` remakes them all.
+# two hours): the rest are copied from the newest ones made before
+# (docs/video/fetch_videos.py), by the hashes in their video-inputs.txt.
+# workflow_dispatch makes them for an existing release's tag, and with
+# `everything` remakes them all; whatever the tag, the guide then plays
+# them, so give it the newest release's.
 
 on:
   workflow_call:
     inputs:
       tag:
-        description: The release to attach the videos to, such as v0.1.22
+        description: The release to make the videos from, such as v0.1.22
         required: true
         type: string
   workflow_dispatch:
     inputs:
       tag:
-        description: The release to attach the videos to, such as v0.1.22
+        description: The release to make the videos from, such as v0.1.22
         required: true
         type: string
       everything:
@@ -38,13 +42,14 @@ concurrency:
 
 jobs:
   # Runs the build, Python packages, Chromium, the voice model and ffmpeg,
-  # so it gets only a read-only token: nothing it runs can change a release.
+  # so it gets only a read-only token: nothing it runs can change anything.
   build:
     name: Build the videos
     runs-on: ubuntu-latest
     timeout-minutes: 300
     permissions:
       contents: read
+      actions: read # download the last videos artifact
     outputs:
       made: ${{ steps.collect.outputs.made }}
     env:
@@ -90,25 +95,23 @@ jobs:
             python3 -m pip install -r docs/video/requirements.txt
           fi
           python3 -m playwright install --with-deps chromium
-      # The newest other release with a video-inputs.txt: its videos are
-      # reused where nothing they're made from has changed. The job's
-      # read-only token is enough to read the public releases.
-      - name: Fetch the last release's videos
+      # The newest videos made before, reused where nothing they're made
+      # from has changed. The fetching script is this workflow's own copy:
+      # an older tag may not have it. If they can't be fetched, all are made.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !inputs.everything }}
+        with:
+          path: target/workflow-source
+          sparse-checkout: docs/video
+          persist-credentials: false
+      - name: Fetch the last videos
         if: ${{ !inputs.everything }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          last=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq \
-            '.[] | select(.tag_name != env.TAG) | select(any(.assets[]; .name == "video-inputs.txt")) | .tag_name' \
-            | head -n 1)
-          mkdir -p target/video-last
-          if [ -n "$last" ]; then
-            echo "Reusing unchanged videos from $last"
-            gh release download "$last" --repo "$GITHUB_REPOSITORY" --dir target/video-last \
-              --pattern video-inputs.txt --pattern '*.mp4' --pattern '*.srt' --pattern '*.vtt' \
-              --pattern '*.chapters.txt'
-          else
-            echo "No earlier release lists its videos' inputs: making them all"
+          if ! python3 target/workflow-source/docs/video/fetch_videos.py target/video-last; then
+            echo "::warning::The last videos couldn't be fetched: making them all"
+            rm -rf target/video-last
           fi
       - name: Make the videos
         run: |
@@ -122,7 +125,7 @@ jobs:
       # Only whole videos, even if one failed (the run still fails): those
       # video-inputs.txt lists, which make_video.py writes for each video
       # made or copied. A video that failed partway isn't listed, so its
-      # files are never attached in place of a good copy.
+      # files never take the place of a good copy.
       - name: Collect the finished videos
         id: collect
         if: ${{ !cancelled() }}
@@ -143,28 +146,22 @@ jobs:
         with:
           name: videos
           path: target/video-out/
-          retention-days: 3
+          # The longest GitHub allows. docs.yml takes them from here, and
+          # from the live site once this is gone.
+          retention-days: 90
           if-no-files-found: error
 
-  # The only job with a token that can change the release: it runs no code
+  # The only job with a token that can change anything: it runs no code
   # from the repository or any package, only gh.
   publish:
-    name: Attach the videos and republish the guide
+    name: Republish the guide with the videos
     needs: build
     if: ${{ !cancelled() && needs.build.outputs.made == 'true' }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write # attach the videos to the release
       actions: write # start docs.yml to republish the guide
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ inputs.tag }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: videos
-          path: videos
-      - name: Attach them to the release
-        run: gh release upload "$TAG" videos/* --repo "$GITHUB_REPOSITORY" --clobber
       - name: Republish the guide with them
         run: gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref main

@@ -233,7 +233,7 @@ jobs:
       # TESTING.md.
       - name: Tests
         run: cargo test --all --locked
-      # The video tools' own tests (docs/video/test_make_video.py), which
+      # The video tools' own tests (docs/video/test_*.py), which
       # need none of their packages: they run on every pull request, docs
       # only ones included, so a broken make_video.py is found before a
       # release runs videos.yml. The scripts themselves are checked by
@@ -241,7 +241,7 @@ jobs:
       - name: Video tool tests
         if: runner.os == 'Linux'
         run: |
-          python3 -m py_compile docs/video/make_video.py docs/video/lexicon.py
+          python3 -m py_compile docs/video/make_video.py docs/video/fetch_videos.py docs/video/lexicon.py
           python3 -m unittest discover -s docs/video -p 'test_*.py'
       # When a GUI screenshot differs, keep the new picture and the
       # difference for a person to look at.

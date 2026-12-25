@@ -269,7 +269,7 @@ python3 ci/disc-image-test.py target/debug/taper
 
 `video_scripts_are_well_formed` (in the desktop app's tests) checks every
 script in `docs/video/scripts` without starting the app, and
-`docs/video/test_make_video.py` tests the video tools with none of their
+`docs/video/test_make_video.py` and `test_fetch_videos.py` test the video tools with none of their
 packages installed; the Linux test job runs both on every pull request
 (see `docs/video/README.md`):
 

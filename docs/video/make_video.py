@@ -497,7 +497,7 @@ def make(path: Path, no_capture: bool, previous: dict, reuse: Path | None):
 
     Its four outputs are written to a partial/ folder and moved into place
     only once all of them are made, so a video that fails partway leaves
-    none of them behind (and videos.yml attaches only whole videos)."""
+    none of them behind (and videos.yml keeps only whole videos)."""
     script = tomllib.loads(path.read_text())
     name = path.stem
     # Refused here, with why, rather than failing later in compose().

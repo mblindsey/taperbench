@@ -5,6 +5,9 @@
 - For contributors: the demo videos are built with Python 3.12, which their
   packages are pinned for, instead of the build machine's own Python. Its
   newer version stopped 0.1.30's videos from being made with the release.
+- The Releases page holds only the app's downloads again. The demo videos
+  are no longer attached to each release: they're kept on the guide's site,
+  whose [Videos](https://taperbench.com/videos.html) page plays them.
 
 ## 0.1.30
 

@@ -114,9 +114,10 @@ in [`docs/video/scripts/`](https://github.com/mblindsey/taperbench/tree/main/doc
 a test drives the app on a generated, made-up show and saves its frames, a
 free voice that runs on your computer reads the script, and ffmpeg puts
 them together, with captions and YouTube chapters. Each release makes
-them in CI (`videos.yml`), and the guide plays that release's videos. Only
-a video whose pictures, script or video tools changed since the last
-release is made again; the others are copied from it. To build them yourself after a change to the app:
+them in CI (`videos.yml`) and publishes them with this guide (they aren't
+on the Releases page, which is for the app). Only a video whose pictures, script or video tools changed since the last
+release is made again; the others are copied. To build them yourself after
+a change to the app:
 
 ```sh
 python3 docs/video/make_video.py                                      # every video

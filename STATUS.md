@@ -176,6 +176,9 @@ There are no GitHub issues yet; the IDs below are from the review triage.
   code from a show folder.
 - **GPL-3.0-or-later**, checked by `cargo deny`; codecs built in so there
   is nothing else to install.
+- **Releases hold only the app's downloads** (Michael, 2026-12-25): the
+  demo videos live on the guide's site, never on a release
+  (`docs/video/fetch_videos.py`; `docs/video/README.md`, "Publishing").
 - **Releases on a version bump** to main; `v0.x` are pre-releases; never
   retag.
 - **Mac builds in one Apple Silicon job** (CLI and desktop app together,
